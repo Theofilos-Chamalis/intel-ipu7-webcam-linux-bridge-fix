@@ -1,73 +1,92 @@
 # Intel IPU Webcam Linux Bridge
 
-A plug-and-play GStreamer and `v4l2loopback` bridge to make modern Intel MIPI webcams (IPU6 / IPU7) work with legacy Linux applications like Zoom, MS Teams, Discord, and Slack.
+[![Check](https://github.com/Theofilos-Chamalis/intel-ipu7-webcam-linux-bridge-fix/actions/workflows/check.yml/badge.svg)](https://github.com/Theofilos-Chamalis/intel-ipu7-webcam-linux-bridge-fix/actions/workflows/check.yml)
 
+Makes the built-in Intel MIPI webcam (IPU6 / IPU7) of recent laptops work in Zoom, Microsoft Teams, Discord, Slack and browsers on Linux.
 
+## Why it is needed
 
-## 🚨 The Problem
-Modern premium laptops (like the Dell XPS, ThinkPad series, and Dell Pro with Core Ultra CPUs) no longer use standard USB webcams. Instead, they wire the raw camera sensor directly to the CPU via Intel's Image Processing Unit (IPU). While `libcamera` can read this raw feed, legacy applications like Zoom only know how to read processed USB video feeds (`/dev/video0`), resulting in a blank screen.
+Laptops such as the Dell XPS, Dell Pro and ThinkPad with Core Ultra processors don't use a USB webcam. The sensor is wired to the processor through Intel's Image Processing Unit (IPU). `libcamera` can read it, but many apps only understand regular video devices such as `/dev/video0`, so they show a black screen.
 
-## 🛠️ The Solution
-This repository automates the creation of a "Virtual Webcam" on your system. It provides a simple desktop app toggle that:
-1. Grabs the raw `libcamera` feed.
-2. Applies color correction and HD scaling (bypassing the green tint issue on uncalibrated sensors).
-3. Pipes it into a dummy `/dev/video35` device that Zoom and Teams can easily read.
-4. Kills the feed when you click it again to save battery and protect privacy.
+This project adds a virtual webcam and a desktop shortcut that turns it on and off:
 
----
+```mermaid
+flowchart LR
+    A[Intel camera] --> B[libcamera] --> C[GStreamer<br>color and scaling] --> D["/dev/video35<br>virtual webcam"] --> E[Zoom, Teams, browser]
+```
 
-## 📋 Requirements & Compatibility
+The camera only runs while the toggle is on, which saves battery and protects your privacy.
 
-**Hardware Supported:**
-* **CPUs:** Intel Meteor Lake (Core Ultra Series 1) & Lunar Lake (Core Ultra Series 2)
-* **Architecture:** Intel IPU6 and IPU7
-* **Tested Sensors:** OmniVision ov08x40 (Dell Pro 14), Intel MIPI cameras.
+## Requirements
 
-**Software Requirements:**
-* **Linux Kernel:** `v6.17` or newer (Required for native IPU7 staging drivers).
-* **libcamera:** `v0.6.0` or newer (Required for SoftISP image processing).
-* **Distributions Supported:** Arch Linux / Manjaro, Ubuntu 24.04 LTS (and newer), Fedora 41 (and newer).
+| | |
+|---|---|
+| **Processor** | Intel Meteor Lake (Core Ultra Series 1) or Lunar Lake (Core Ultra Series 2) |
+| **Linux kernel** | 6.17 or newer, for the IPU7 drivers |
+| **libcamera** | 0.6.0 or newer, for software image processing |
+| **Distribution** | Arch or Manjaro, Ubuntu 24.04 or newer, Fedora 41 or newer with [RPM Fusion](https://rpmfusion.org/Configuration) |
+| **Tested on** | Dell Pro 14 with the OmniVision ov08x40 sensor |
 
-> **⚠️ SECURE BOOT WARNING:** This workaround relies on `v4l2loopback-dkms`. If you have Secure Boot enabled in your BIOS, the Linux kernel will block this unsigned custom module from loading. You must either temporarily disable Secure Boot or manually sign the DKMS module for your kernel.
+> [!WARNING]
+> With Secure Boot on, the kernel blocks the unsigned `v4l2loopback` module. Turn Secure Boot off, or sign the module for your kernel.
 
----
+## Install
 
-## 🚀 Installation
+```bash
+git clone https://github.com/Theofilos-Chamalis/intel-ipu7-webcam-linux-bridge-fix
+cd intel-ipu7-webcam-linux-bridge-fix
+./install.sh
+```
 
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/Theofilos-Chamalis/intel-ipu7-webcam-linux-bridge-fix
-   cd intel-ipu7-webcam-linux-bridge-fix
-   ```
-2. Run the installer script. (Do NOT run this with `sudo`! The script will ask for your password automatically when it needs it):
-   ```bash
-   chmod +x install.sh
-   ./install.sh
-   ```
-3. Reboot your system to allow the new kernel modules to fully load and create the `/dev/video35` device.
+Run it without `sudo`. It asks for your password when it needs it. Then reboot.
 
----
+## Use
 
-## 🎮 How to Use
+1. Open **Hardware Camera Toggle** from your application menu. A notification says the camera is on.
+2. Choose **Virtual Hardware Camera** in the video settings of your app.
+3. Open the toggle again after the call to turn the camera off.
 
-1. Open your desktop Application Menu and search for Hardware Camera Toggle.
-2. Click it. You will see a desktop notification saying Hardware Camera Powered ON 🎥.
-3. Open Zoom, Teams, or your browser, and select Virtual Hardware Camera from the video settings.
-4. When your meeting is over, click the toggle app again to shut off the hardware and turn off the camera's privacy light.
+## Adjust the picture
 
----
+Settings live in `~/.config/intel-webcam-toggle.conf`, and reinstalling keeps them. Remove the `#` in front of a line to change it, then turn the camera off and on.
 
-## 🔧 Troubleshooting
+| Setting | Default | What it does |
+|---|---|---|
+| `HUE` | `0.15` | Corrects a green picture, from `-1` to `1` |
+| `SATURATION` | `1.2` | Color strength, from `0` to `2` |
+| `RESOLUTION` | `width=1920,height=1080` | Output size |
+| `CAMERA_NAME` | `\_SB_.LNK1` | Which camera to use |
 
-- **"The camera works, but the quality is bad / the image is green!"**
+## Troubleshooting
 
-Uncalibrated sensors often default to a heavy green tint (the raw Bayer filter data) and low resolutions.
-The Fix: Open ~/.local/bin/intel-webcam-toggle.sh with a text editor. You can tweak the HUE, SATURATION, and RESOLUTION variables at the top of the script to perfectly match your sensor and room lighting.
+**The toggle says the camera could not start**
 
-- **"The script runs, but Zoom still shows a black screen."**
+Your camera probably has a different name:
 
-Your internal camera might have a different hardware ID than the default script expects.
+1. Run `cam -l`.
+2. Copy the name of the internal camera, such as `\_SB_.PC00.LNK0`.
+3. Set it in `~/.config/intel-webcam-toggle.conf`, in single quotes: `CAMERA_NAME='\_SB_.PC00.LNK0'`
 
-1. Run `cam -l` or `libcamera-hello --list-cameras` in your terminal.
-2. Look for your internal camera ID (e.g., `\_SB_.LNK1` or `Intel IPU...`).
-3. Open `~/.local/bin/intel-webcam-toggle.sh` and update the `CAMERA_NAME` variable. (Note: You must use four backslashes `\\\\` for every single backslash in the name to escape GStreamer's string parser!)
+The full error is in `~/.local/state/intel-webcam-toggle.log`.
+
+**Virtual Hardware Camera is not in the list**
+
+Run `systemctl status virtual-webcam`. If the module could not load, check Secure Boot.
+
+**The picture is green or dull**
+
+Change `HUE` first, then `SATURATION`. Sensors without a calibration file often look green.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+## Updating from an older version
+
+Run `git pull` and `./install.sh` again. If you had edited `~/.local/bin/intel-webcam-toggle.sh`, move your values to the settings file. Write `CAMERA_NAME` with single backslashes now.
+
+## License
+
+[MIT](LICENSE)
